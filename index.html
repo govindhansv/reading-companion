@@ -26,8 +26,14 @@
     }
     @media (min-width: 900px) {
       .layout {
-        grid-template-columns: 2fr 1fr;
+        grid-template-columns: 1fr 2fr;
         align-items: start;
+      }
+      .sidebar {
+        order: 1;
+      }
+      .transcript-area {
+        order: 2;
       }
     }
     /* Header */
@@ -854,4 +860,5 @@
   </script>
 </body>
 </html>
+
 
