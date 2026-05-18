@@ -711,6 +711,15 @@
               html += `<div class="def-meaning">• ${def}</div>`;
             }
           }
+          if (malayalamTranslationEnabled) {
+            const translated = translationCache.get(word);
+            if (translated) {
+              html += `<div class="def-meaning"><strong>Malayalam:</strong> ${translated}</div>`;
+            } else {
+              html += `<div class="def-loading">Translating to Malayalam...</div>`;
+              translateWordToMalayalam(word).then(() => renderDefinitions());
+            }
+          }
         }
         html += `</div>`;
       }
@@ -860,5 +869,6 @@
   </script>
 </body>
 </html>
+
 
 
