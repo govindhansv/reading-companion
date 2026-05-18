@@ -19,6 +19,17 @@
       width: 100%;
       max-width: 1000px;
     }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    @media (min-width: 900px) {
+      .layout {
+        grid-template-columns: 2fr 1fr;
+        align-items: start;
+      }
+    }
     /* Header */
     header {
       display: flex;
@@ -158,6 +169,16 @@
       overflow-y: auto;
       position: sticky;
       top: 20px;
+    }
+    @media (max-width: 899px) {
+      .sidebar {
+        order: 1;
+        position: static;
+        max-height: none;
+      }
+      .transcript-area {
+        order: 2;
+      }
     }
     .sidebar h3 {
       font-size: 14px;
@@ -357,6 +378,12 @@
         </span>
       </div>
       <div class="setting-group">
+        <span class="toggle-label" onclick="toggleMalayalamTranslation()">
+          <span class="toggle-switch" id="translationToggle"></span>
+          Malayalam translation
+        </span>
+      </div>
+      <div class="setting-group">
         <label for="sensitivitySelect">🎯 Sensitivity</label>
         <select id="sensitivitySelect" onchange="updateSensitivity()">
           <option value="3000">Strict (top 3K words)</option>
@@ -430,8 +457,10 @@
     let recognition = null;
     let isListening = false;
     let autoDefEnabled = true;
+    let malayalamTranslationEnabled = false;
     let hardWordsSeen = new Set();
     let hardWordsData = new Map(); // word -> {definitions, loading, error}
+    let translationCache = new Map(); // word -> translated text
     let sensitivityLevel = 5000;
     let finalTranscript = '';
     let currentWords = [];
@@ -452,6 +481,23 @@
     const wordCount = document.getElementById('wordCount');
     const hardWordCount = document.getElementById('hardWordCount');
     const stats = document.getElementById('stats');
+
+    async function translateWordToMalayalam(word) {
+      const clean = word.toLowerCase().replace(/[^a-z']/g, '');
+      if (!clean) return '';
+      if (translationCache.has(clean)) return translationCache.get(clean);
+      try {
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=en|ml`;
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Translation failed');
+        const data = await response.json();
+        const translated = data?.responseData?.translatedText || '';
+        translationCache.set(clean, translated);
+        return translated;
+      } catch (e) {
+        return '';
+      }
+    }
 
     // ─── Speech Recognition ───
     function initRecognition() {
@@ -588,6 +634,14 @@
         const clean = word.replace(/[^a-zA-Z']/g, '');
         if (clean && isHardWord(clean)) {
           newHardWords.push(clean);
+          const key = clean.toLowerCase();
+          // Move the word to the newest position so sidebar shows latest read words first.
+          if (hardWordsData.has(key)) {
+            const existing = hardWordsData.get(key);
+            hardWordsData.delete(key);
+            hardWordsData.set(key, existing);
+            renderDefinitions();
+          }
           if (autoDefEnabled && !hardWordsSeen.has(clean.toLowerCase())) {
             fetchDefinition(clean);
           }
@@ -635,7 +689,7 @@
 
       sidebar.classList.remove('empty');
       let html = '';
-      const sorted = [...hardWordsData.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+      const sorted = [...hardWordsData.entries()].reverse();
 
       for (const [word, data] of sorted) {
         html += `<div class="def-item">`;
@@ -666,6 +720,12 @@
         const def = existingData.definitions[0];
         ttWord.textContent = word;
         ttDef.textContent = def ? `${def.partOfSpeech}: ${def.definitions[0]}` : 'Loading...';
+        if (malayalamTranslationEnabled) {
+          const translated = await translateWordToMalayalam(clean);
+          if (translated) {
+            ttDef.textContent += ` | Malayalam: ${translated}`;
+          }
+        }
       } else {
         ttWord.textContent = word;
         ttDef.textContent = 'Looking up...';
@@ -684,6 +744,12 @@
             hardWordsData.set(clean, { loading: false, definitions: defs, error: defs.length === 0 });
             const d = defs[0];
             ttDef.textContent = d ? `${d.partOfSpeech}: ${d.definitions[0]}` : 'No definition found';
+            if (malayalamTranslationEnabled) {
+              const translated = await translateWordToMalayalam(clean);
+              if (translated) {
+                ttDef.textContent += ` | Malayalam: ${translated}`;
+              }
+            }
             renderDefinitions();
           } catch(e) {
             hardWordsData.set(clean, { loading: false, definitions: null, error: true });
@@ -698,6 +764,13 @@
               clearInterval(waitForData);
               if (d.definitions && d.definitions[0]) {
                 ttDef.textContent = `${d.definitions[0].partOfSpeech}: ${d.definitions[0].definitions[0]}`;
+                if (malayalamTranslationEnabled) {
+                  translateWordToMalayalam(clean).then((translated) => {
+                    if (translated && ttWord.textContent.toLowerCase() === clean) {
+                      ttDef.textContent = `${d.definitions[0].partOfSpeech}: ${d.definitions[0].definitions[0]} | Malayalam: ${translated}`;
+                    }
+                  });
+                }
               } else {
                 ttDef.textContent = 'No definition found';
               }
@@ -755,6 +828,12 @@
       sensitivityLevel = parseInt(document.getElementById('sensitivitySelect').value);
     }
 
+    function toggleMalayalamTranslation() {
+      malayalamTranslationEnabled = !malayalamTranslationEnabled;
+      document.getElementById('translationToggle').classList.toggle('active', malayalamTranslationEnabled);
+      renderDefinitions();
+    }
+
     // ─── Handle language change ───
     document.getElementById('langSelect').addEventListener('change', () => {
       if (isListening) {
@@ -775,3 +854,4 @@
   </script>
 </body>
 </html>
+
